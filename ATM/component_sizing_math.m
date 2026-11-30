@@ -115,6 +115,7 @@ m430_nom_total = m_430_nom_house + m_430_nom_sorb;
 
 
 
+
 % Modular LiOH Setups
 % mod 1: three separate - 4, 4, 30 aero
 total_modular_mass1 = m4hr_total + m4hr_total + m30min_total;
@@ -227,7 +228,7 @@ V_mars = V_ref*volume_scale_factor;
 L_mars = L_ref*(volume_scale_factor)^(1/3);
 D_mars = D_ref*(volume_scale_factor)^(1/3);
 
-V_4hr = (V_bed_4hrs)*volume_scale_factor_4hrs; % estimate
+V_4hr = V_ref*volume_scale_factor_4hrs; % estimate
 L_4hr = L_ref*(volume_scale_factor_4hrs)^(1/3); % cm
 D_4hr = D_ref*(volume_scale_factor_4hrs)^(1/3);
 V_4hr_real = pi*(L_4hr)*(D_4hr/2)^2;
@@ -277,6 +278,24 @@ fprintf('co2 load 8hr upper +30 nominal = %gkg\n', co2load_8hr_plus_30nom)
 ag2o_per_co2 = 5.3;
 m_metoxsorb_tot = co2load_8hr_plus_30aero * ag2o_per_co2;
 m_metoxsorb_tot_nom = co2load_8hr_plus_30nom * ag2o_per_co2;
+
+
+
+% 4:15 (4.25 hrs)
+% calculate lioh needed for 8 hrs + 30 mins nom, divide evenly (8.5/2 = 4.25)
+total_sorb = co2load_8hr_plus_30nom * lioh_per_co2/bed_utilization_430canister;
+sorb_per_425_can = total_sorb/2;
+carbon_foam_425 = 0.0159; %kg (15.9 grams)
+
+%m425_house = (m_house_ref_4hrs *(sorb_per_425_can/m_sorb_ref_4hrs)^(2/3)) + carbon_foam_425;
+m425_house = m_house_ref_4hrs + carbon_foam_425;
+
+m425 = sorb_per_425_can + m425_house;
+
+fprintf('4.25 hr can LiOH = %g kg\n', sorb_per_425_can)
+fprintf('4.25 hr can housing = %g kg\n', m425_house)
+fprintf('4.25 hr can total = %g kg\n', m425)
+fprintf('Two 4.25 hr cans total = %g kg\n', 2*m425)
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % show this modular approach saves lioh sorbent - more efficient than one big can
@@ -383,3 +402,244 @@ xlabel('LiOH1 utilization when swapped to LiOH2')
 ylabel('Expendable LiOH (kg)')
 legend('Modular', 'One 8:30 can', 'Modular wins', 'Location','northeast')
 title('LiOH carried and discarded, one 8:30 EVA')
+
+%% LiOH carried, one 8:30 EVA: modular vs one big can
+L      = co2load_8hr_plus_30nom;           % kg CO2, 8 hr + 30 min nominal contingency
+u2     = bed_utilization_430canister;      % LiOH2 utilization (0.35)
+m1     = m4hr_sorb;                        % LiOH1 (4 hr can) sorbent mass
+
+m_big  = L*lioh_per_co2/bed_utilization_8hrcanister;    % one 8:30 can
+
+u_max  = L/(m1*co2_per_lioh);              % above this, LiOH1 alone covers the load
+u      = linspace(0.35, u_max, 200);
+m_mod  = m1 + (L - m1*co2_per_lioh*u)*lioh_per_co2/u2;  % LiOH1 + LiOH2
+
+u_be   = (L - (m_big - m1)*u2*co2_per_lioh)/(m1*co2_per_lioh);   % break-even swap point
+u_op   = 0.68;                                                    % sourced swap utilization
+m_op   = m1 + (L - m1*co2_per_lioh*u_op)*lioh_per_co2/u2;
+
+figure; hold on; grid on
+win = u >= u_be;
+h1 = fill([u(win) fliplr(u(win))], [m_mod(win) m_big*ones(1,nnz(win))], ...
+          [0.8 1 0.8], 'EdgeColor','none');
+h2 = plot(u, m_mod, 'b', 'LineWidth', 2);
+h3 = yline(m_big, 'r--', 'LineWidth', 2);
+plot(u_op, m_op, 'ko', 'MarkerFaceColor','k');
+text(u_op, m_op - 0.25, sprintf('%.2f kg vs %.2f kg\n(%.0f%% less)', m_op, m_big, 100*(1 - m_op/m_big)), ...
+     'HorizontalAlignment','center');
+xline(u_be, ':', sprintf('break-even %.2f', u_be), 'LabelVerticalAlignment','bottom');
+
+xlim([0.35 u_max]); ylim([0 max(m_mod)*1.1])
+xlabel('LiOH1 utilization when swapped to LiOH2')
+ylabel('Unused Sorbent (kg)')
+legend([h2 h3 h1], {'Modular (4 hr can + second can)','One 8:30 can','Modular saves'}, 'Location','northeast')
+title('LiOH carried, one 8:30 EVA')
+
+%% Waste after a 4 hr EVA: one 8:30 can vs modular first (4 hr) can
+m_react_4hr = m_co2load_4hrs*lioh_per_co2;                 % kg LiOH reacted in a 4 hr EVA (same for both)
+
+m_big   = co2load_8hr_plus_30nom*lioh_per_co2/bed_utilization_8hrcanister;   % one 8:30 can
+m_first = m4hr_sorb;                                                         % modular first can
+
+carried = [m_big, m_first];
+waste   = carried - m_react_4hr;
+reacted = [m_react_4hr, m_react_4hr];
+
+figure;
+b = bar([reacted; waste]', 'stacked', 'BarWidth', 0.5);
+b(1).FaceColor = [0.3 0.6 0.9];     % reacted
+b(2).FaceColor = [0.9 0.4 0.3];     % wasted
+xticks(1:2)
+xticklabels({'One 8:30 can','Modular first (4 hr) can'})
+ylabel('LiOH (kg)')
+title('LiOH carried and wasted after a Short EVA (4 hrs of upper bound)')
+legend('Reacted (CO2 removed)','Unreacted (discarded)','Location','northeast')
+grid on
+ylim([0 max(carried)*1.15])
+
+% labels
+for k = 1:2
+    text(k, reacted(k)/2, sprintf('%.2f', reacted(k)), 'HorizontalAlignment','center', 'Color','w', 'FontWeight','bold');
+    text(k, reacted(k) + waste(k)/2, sprintf('%.2f', waste(k)), 'HorizontalAlignment','center', 'Color','w', 'FontWeight','bold');
+    text(k, carried(k), sprintf('%.2f kg carried', carried(k)), 'HorizontalAlignment','center', 'VerticalAlignment','bottom');
+end
+
+fprintf('Waste: big can %.2f kg, first can %.2f kg, saving %.0f%%\n', ...
+    waste(1), waste(2), 100*(1 - waste(2)/waste(1)))
+
+%% Modular (70% swap) vs one big can: scenarios
+% ---- inputs ----
+t_swap = 4.46;  u_swap = 0.70;            % first can hits 70% at 4.67 hr (from teammate)
+t_short = 4;                              % hr, "short" EVA length
+names = {'Short EVA (4 hr)', 'Full EVA (8:30)', ...
+         'Week A: 2 short + 1 full', 'Week B: 1 short + 2 full'};
+nS = [1 0 2 1];                           % short EVAs per scenario (ASSUMED mixes - edit)
+nL = [0 1 1 2];                           % full EVAs per scenario
+
+% ---- sizing ----
+rate  = m_co2load_mars/8;                 % kg CO2/hr, constant upper-bound rate
+co2_1 = rate*t_swap;                      % CO2 removed by first can by the swap
+m1    = co2_1*lioh_per_co2/u_swap;        % first can sorbent (kg)
+m2    = (co2load_8hr_plus_30nom - co2_1)*lioh_per_co2/bed_utilization_430canister;  % second can
+m_big = co2load_8hr_plus_30nom*lioh_per_co2/bed_utilization_8hrcanister;            % one 8:30 can
+
+react_short = rate*t_short*lioh_per_co2;              % kg LiOH reacted, 4 hr EVA
+react_long  = co2load_8hr_plus_30nom*lioh_per_co2;    % kg LiOH reacted, 8:30 EVA
+
+w_big_s = m_big - react_short;     w_mod_s = m1      - react_short;   % short: first can only
+w_big_l = m_big - react_long;      w_mod_l = m1 + m2 - react_long;    % full: both cans
+
+waste = [nS*w_big_s + nL*w_big_l;
+         nS*w_mod_s + nL*w_mod_l]';
+
+
+
+
+
+colBig  = [0.85 0.4 0];
+colMod1 = [0.6 0 0.8];
+colMod2 = [0.85 0.65 0.95];
+
+figure();
+tiledlayout(2,1,'TileSpacing','compact');
+
+% ---------- Panel 1: unused LiOH discarded ----------
+nexttile
+b = bar(waste, 0.7);
+b(1).FaceColor = colBig;
+b(2).FaceColor = colMod1;
+xticklabels(names)
+ylabel('Unused LiOH discarded (kg)')
+title('LiOH wasted: one 8:30 can vs modular (swap at 70%)')
+legend('One 8:30 can','Modular (first can swapped at 70%)','Location','northwest')
+grid on
+ylim([0 max(waste(:))*1.25])
+for g = 1:numel(names)
+    for k = 1:2
+        text(b(k).XEndPoints(g), waste(g,k), sprintf('%.2f kg', waste(g,k)), ...
+            'HorizontalAlignment','center', 'VerticalAlignment','bottom');
+    end
+end
+
+% ---------- Panel 2: canisters to bring for 100 EVAs ----------
+N = 100;
+fShort = nS./(nS + nL);
+nS100  = round(N*fShort);
+nL100  = N - nS100;
+
+cans_big  = nS100 + nL100;                % one 8:30 can per EVA
+cans_mod1 = nS100 + nL100;                % first can opened every EVA
+cans_mod2 = nL100;                        % second can only on full EVAs
+cans_mod  = cans_mod1 + cans_mod2;
+
+names100 = {'All short EVAs', 'All full EVAs', ...
+            sprintf('%d%% short (Week A mix)', round(100*fShort(3))), ...
+            sprintf('%d%% short (Week B mix)', round(100*fShort(4)))};
+
+nexttile
+hold on
+xg = 1:numel(names100);
+xb = xg - 0.18;   xm = xg + 0.18;
+bb = bar(xb, cans_big, 0.32);
+bb.FaceColor = colBig;
+bm = bar(xm, [cans_mod1; cans_mod2]', 0.32, 'stacked');
+bm(1).FaceColor = colMod1;
+bm(2).FaceColor = colMod2;
+xticks(xg); xticklabels(names100)
+ylabel('Canisters to bring')
+title(sprintf('Canisters needed for %d EVAs (per crewmember)', N))
+legend('One 8:30 can','Modular: first can','Modular: second can','Location','northwest')
+grid on
+ylim([0 max([cans_big cans_mod])*1.2])
+for g = 1:numel(names100)
+    text(xb(g), cans_big(g), sprintf('%d', cans_big(g)), ...
+        'HorizontalAlignment','center', 'VerticalAlignment','bottom');
+    text(xm(g), cans_mod(g), sprintf('%d', cans_mod(g)), ...
+        'HorizontalAlignment','center', 'VerticalAlignment','bottom');
+end
+
+% ---- break-even: short EVAs per full EVA before modular wins ----
+ratio_be = (w_mod_l - w_big_l)/(w_big_s - w_mod_s);
+fprintf('first can %.2f kg, second can %.2f kg, big can %.2f kg\n', m1, m2, m_big)
+fprintf('Modular wins when short EVAs per full EVA > %.2f\n', ratio_be)
+
+
+
+
+% next plot
+
+% Scenario charts: one 8:30 can vs modular
+colBig    = [0.85 0.4 0];        % one 8:30 can
+colMod    = [0.6 0 0.8];         % modular (waste chart)
+colFirst  = [0.75 0.55 0.95];    % canister chart: first can only (short EVA)
+colBundle = [0.45 0 0.65];       % canister chart: bundle = first + second can (full EVA)
+
+figure();
+tiledlayout(2,1,'TileSpacing','compact');
+
+% ---------- Panel 1: unused LiOH discarded ----------
+nexttile
+waste_big = nS*w_big_s + nL*w_big_l;
+waste_mod = nS*w_mod_s + nL*w_mod_l;
+waste = [waste_big; waste_mod]';
+
+b = bar(waste, 0.7);
+b(1).FaceColor = colBig;
+b(2).FaceColor = colMod;
+xticklabels(names)
+ylabel('Unused LiOH discarded (kg)')
+title('LiOH wasted: One 8:30 Can vs Dual Can System (swap at 70%)')
+legend('One 8:30 can','4+4:30 cans','Location','northwest')
+grid on
+ylim([0 max(waste(:))*1.25])
+for g = 1:numel(names)
+    for k = 1:2
+        text(b(k).XEndPoints(g), waste(g,k), sprintf('%.2f kg', waste(g,k)), ...
+            'HorizontalAlignment','center', 'VerticalAlignment','bottom');
+    end
+end
+
+% ---------- Panel 2: canisters to bring for 100 EVAs ----------
+N = 100;
+fShort = nS./(nS + nL);
+nS100  = round(N*fShort);                 % short EVAs out of 100
+nL100  = N - nS100;                       % full EVAs out of 100
+
+cans_big    = nS100 + nL100;              % one 8:30 can per EVA
+cans_first  = nS100;                      % short EVA: first can only
+cans_bundle = 2*nL100;                    % full EVA: bundle = first + second can
+cans_mod    = cans_first + cans_bundle;
+
+names100 = {'All short EVAs', 'All full EVAs', ...
+            sprintf('%d%% short (Week A mix)', round(100*fShort(3))), ...
+            sprintf('%d%% short (Week B mix)', round(100*fShort(4)))};
+
+nexttile
+hold on
+xg = 1:numel(names100);
+xb = xg - 0.18;   xm = xg + 0.18;
+bb = bar(xb, cans_big, 0.32);
+bb.FaceColor = colBig;
+bm = bar(xm, [cans_first; cans_bundle]', 0.32, 'stacked');
+bm(1).FaceColor = colFirst;
+bm(2).FaceColor = colBundle;
+
+xticks(xg); xticklabels(names100)
+ylabel('Canisters to bring')
+title(sprintf('Canisters needed for %d EVAs (per crewmember)', N))
+legend([bb bm(1) bm(2)], {'One 8:30 can (full EVA)', ...
+       'Modular: first can (short EVA)', ...
+       'Modular: bundle, 4 + 4:30 cans (full EVA)'}, 'Location','northwest')
+grid on
+ylim([0 max([cans_big cans_mod])*1.3])
+for g = 1:numel(names100)
+    text(xb(g), cans_big(g), sprintf('%d', cans_big(g)), ...
+        'HorizontalAlignment','center', 'VerticalAlignment','bottom');
+    if nL100(g) > 0
+        lbl = sprintf('%d cans\n(%d bundles)', cans_mod(g), nL100(g));
+    else
+        lbl = sprintf('%d', cans_mod(g));
+    end
+    text(xm(g), cans_mod(g), lbl, ...
+        'HorizontalAlignment','center', 'VerticalAlignment','bottom');
+end
